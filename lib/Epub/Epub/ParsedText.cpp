@@ -41,6 +41,17 @@ uint32_t firstCodepoint(const std::string& word) {
   }
 }
 
+uint32_t firstCodepoint(const std::string_view word) {
+  const auto* ptr = reinterpret_cast<const unsigned char*>(word.data());
+  const auto* end = ptr + word.size();
+  while (ptr < end) {
+    const uint32_t cp = utf8NextCodepoint(&ptr);
+    if (cp == 0) return 0;
+    if (cp != 0x00AD) return cp;  // skip soft hyphens
+  }
+  return 0;
+}
+
 // Returns the last codepoint of a word by scanning backward for the start of the last UTF-8 sequence.
 uint32_t lastCodepoint(const std::string& word) {
   if (word.empty()) return 0;
@@ -197,6 +208,9 @@ bool ParsedText::addCjkAwareWord(std::string_view word, const EpdFontFamily::Sty
     return false;
   }
 
+  const bool collapseSourceWhitespace = !attachToPrevious && !words.empty() &&
+                                        utf8IsCjkBreakable(lastCodepoint(words.back())) &&
+                                        utf8IsCjkBreakable(firstCodepoint(word));
   reserveWordCapacity(words.size() + word.size());
 
   ptr = reinterpret_cast<const unsigned char*>(word.data());
@@ -208,7 +222,7 @@ bool ParsedText::addCjkAwareWord(std::string_view word, const EpdFontFamily::Sty
     if (segmentEnd <= segmentStart) {
       return;
     }
-    const bool continues = isFirstToken ? attachToPrevious : true;
+    const bool continues = isFirstToken ? (attachToPrevious || collapseSourceWhitespace) : true;
     const bool noBreakBefore = (isFirstToken && attachToPrevious) || openingNeedsNextToken;
     pushToken(std::string_view(reinterpret_cast<const char*>(segmentStart), segmentEnd - segmentStart), baseStyle,
               continues, noBreakBefore, false, false, backgroundBlack);
@@ -225,7 +239,7 @@ bool ParsedText::addCjkAwareWord(std::string_view word, const EpdFontFamily::Sty
 
     flushNonCjkSegment(cpStart);
 
-    const bool continues = isFirstToken ? attachToPrevious : true;
+    const bool continues = isFirstToken ? (attachToPrevious || collapseSourceWhitespace) : true;
     const bool noBreakBefore =
         (isFirstToken && attachToPrevious) || openingNeedsNextToken || utf8IsCjkClosingPunctuation(cp);
     pushToken(std::string_view(reinterpret_cast<const char*>(cpStart), ptr - cpStart), baseStyle, continues,
