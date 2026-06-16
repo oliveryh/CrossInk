@@ -11,6 +11,7 @@
 ### Fixed
 - EPUB chapters that run out of memory during full CrossInk layout now retry with a lighter compatibility renderer before showing a low-memory error.
 - EPUB reader font-size changes now restore the current chapter position by content instead of jumping far backward after re-indexing.
+- Lyra Carousel Home menu rendering now avoids extra label allocations that could crash tiny builds under low memory.
 - Long-press reader shortcuts that open another screen no longer close or confirm it again when releasing the shortcut button.
 - RoundedRaff's header battery icon and percentage now sit lower to avoid clipping at the top edge.
 - Lyra Carousel now redraws the Home header when restoring cached carousel frames so battery percentage and clock values stay current while navigating between books.
