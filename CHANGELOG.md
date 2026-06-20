@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- Apps menu on the home screen with a Cat Facts app that fetches and displays a random cat fact from catfact.ninja, with a Refresh button to load a new one.
+
 ## [v1.3.3] - 2026-06-13
 
 ### Added

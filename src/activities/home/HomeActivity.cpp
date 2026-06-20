@@ -21,6 +21,7 @@
 
 #include "../reader/BookReadingStats.h"
 #include "../reader/BookStatsActivity.h"
+#include "../apps/AppsMenuActivity.h"
 #include "BookmarkStore.h"
 #include "BookmarksHomeActivity.h"
 #include "CrossPointSettings.h"
@@ -51,6 +52,7 @@ enum class HomeMenuAction {
   OpdsBrowser,
   ReadingStats,
   Bookmarks,
+  Apps,
   FileTransfer,
   Settings,
 };
@@ -62,7 +64,7 @@ struct HomeMenuEntry {
 };
 
 struct HomeMenuEntries {
-  static constexpr int kCapacity = 8;
+  static constexpr int kCapacity = 9;
   std::array<HomeMenuEntry, kCapacity> entries{};
   int count = 0;
 
@@ -213,6 +215,7 @@ void appendHomeMenuItems(HomeMenuEntries& items, bool hasOpdsServers, bool hasRe
     items.push({tr(STR_BOOKMARKS), BookmarkIcon, HomeMenuAction::Bookmarks});
   }
 
+  items.push({tr(STR_APPS), Book, HomeMenuAction::Apps});
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
   items.push({tr(STR_SETTINGS_TITLE), Settings, HomeMenuAction::Settings});
 }
@@ -237,6 +240,7 @@ HomeMenuEntries buildMinimalMenuItems(bool hasOpdsServers, bool hasReadingStats,
     items.push({tr(STR_READING_STATS), Chart, HomeMenuAction::ReadingStats});
   }
 
+  items.push({tr(STR_APPS), Book, HomeMenuAction::Apps});
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
   return items;
 }
@@ -496,7 +500,7 @@ static_assert(HomeActivity::kMaxCachedBooks >= LyraCarouselMetrics::values.homeR
 
 int HomeActivity::getMenuItemCount() const {
   const auto& metrics = UITheme::getInstance().getMetrics();
-  int count = 4;  // File Browser, Recents, File transfer, Settings
+  int count = 5;  // File Browser, Recents, Apps, File transfer, Settings
   if (!metrics.homeContinueReadingInMenu && !recentBooks.empty()) {
     count += getVisibleRecentBookCount();
   } else if (metrics.homeContinueReadingInMenu && !recentBooks.empty()) {
@@ -1329,6 +1333,9 @@ void HomeActivity::loop() {
           case HomeMenuAction::Bookmarks:
             onBookmarksOpen();
             break;
+          case HomeMenuAction::Apps:
+            onAppsOpen();
+            break;
           case HomeMenuAction::FileTransfer:
             onFileTransferOpen();
             break;
@@ -1520,6 +1527,9 @@ void HomeActivity::loop() {
         break;
       case HomeMenuAction::Bookmarks:
         onBookmarksOpen();
+        break;
+      case HomeMenuAction::Apps:
+        onAppsOpen();
         break;
       case HomeMenuAction::FileTransfer:
         onFileTransferOpen();
@@ -1788,4 +1798,12 @@ void HomeActivity::onReadingStatsOpen() {
 void HomeActivity::onBookmarksOpen() {
   startActivityForResult(std::make_unique<BookmarksHomeActivity>(renderer, mappedInput),
                          [this](const ActivityResult&) { requestUpdate(); });
+}
+
+void HomeActivity::onAppsOpen() {
+  startActivityForResult(std::make_unique<AppsMenuActivity>(renderer, mappedInput),
+                         [this](const ActivityResult&) {
+                           mappedInput.suppressNextConfirmRelease();
+                           requestUpdate();
+                         });
 }
