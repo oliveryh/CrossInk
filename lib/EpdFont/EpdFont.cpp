@@ -144,6 +144,11 @@ uint32_t EpdFont::applyLigatures(uint32_t cp, const char*& text) const {
     const auto saved = reinterpret_cast<const uint8_t*>(text);
     const uint32_t nextCp = utf8NextCodepoint(reinterpret_cast<const uint8_t**>(&text));
     if (nextCp == 0) break;
+    // Keep source ASCII periods visually literal; explicit U+2026 still uses the font ellipsis glyph.
+    if ((cp == '.' || cp == 0x2025) && nextCp == '.') {
+      text = reinterpret_cast<const char*>(saved);
+      break;
+    }
     const uint32_t lig = getLigature(cp, nextCp);
     if (lig == 0) {
       text = reinterpret_cast<const char*>(saved);
