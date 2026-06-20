@@ -8,6 +8,7 @@
 #include <cmath>
 #include <functional>
 #include <limits>
+#include <string_view>
 #include <vector>
 
 #include "hyphenation/Hyphenator.h"
@@ -23,7 +24,7 @@ constexpr size_t PATHOLOGICAL_TOKEN_MIN_BYTES = 128;
 constexpr size_t PATHOLOGICAL_TOKEN_SCAN_BYTES = 256;
 constexpr size_t RTL_PARAGRAPH_PROBE_WORDS = 3;
 constexpr int RTL_PER_WORD_PROBE_DEPTH = 64;
-constexpr size_t MIN_JUSTIFY_GAPS = 1;
+constexpr size_t MIN_JUSTIFY_GAPS = 2;
 
 bool mayContainRtlBytes(const char* str) {
   for (const auto* p = reinterpret_cast<const unsigned char*>(str); *p; ++p) {
@@ -97,6 +98,31 @@ bool isNoBreakBeforeCjkPunctuation(const uint32_t cp) {
 }
 
 bool isClosingPunctuationForJustify(const uint32_t cp) { return isNoBreakBeforeCjkPunctuation(cp); }
+
+bool endsWithBytes(std::string_view value, std::string_view suffix) {
+  return value.size() >= suffix.size() && value.compare(value.size() - suffix.size(), suffix.size(), suffix) == 0;
+}
+
+bool endsWithEllipsisForJustify(const std::string& word) {
+  std::string_view value(word);
+  while (!value.empty()) {
+    if (endsWithBytes(value, "\xE2\x80\x9D") || endsWithBytes(value, "\xE2\x80\x99")) {
+      value.remove_suffix(3);
+      continue;
+    }
+    const char last = value.back();
+    if (last == '"' || last == '\'' || last == ')' || last == ']' || last == '}') {
+      value.remove_suffix(1);
+      continue;
+    }
+    break;
+  }
+  return endsWithBytes(value, "...") || endsWithBytes(value, "\xE2\x80\xA6");
+}
+
+bool isExpandableJustifyGap(const std::string& previousWord, const std::string& nextWord) {
+  return !isClosingPunctuationForJustify(firstCodepoint(nextWord)) && !endsWithEllipsisForJustify(previousWord);
+}
 
 bool isNoBreakAfterCjkPunctuation(const uint32_t cp) {
   switch (cp) {
@@ -963,11 +989,11 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
     lineWordWidthSum += lineWordWidths[wordIdx];
     // Count gaps: each word after the first creates a gap, unless it's a continuation
     if (wordIdx > 0 && noSpaceBeforeVec[lastBreakAt + wordIdx]) {
-      if (!isClosingPunctuationForJustify(firstCodepoint(lineWords[wordIdx]))) {
+      if (isExpandableJustifyGap(lineWords[wordIdx - 1], lineWords[wordIdx])) {
         actualGapCount++;
       }
     } else if (wordIdx > 0 && !continuesVec[lastBreakAt + wordIdx]) {
-      if (!isClosingPunctuationForJustify(firstCodepoint(lineWords[wordIdx]))) {
+      if (isExpandableJustifyGap(lineWords[wordIdx - 1], lineWords[wordIdx])) {
         actualGapCount++;
       }
       totalNaturalGaps += renderer.getSpaceAdvance(fontId, lastCodepoint(lineWords[wordIdx - 1]),
@@ -1055,11 +1081,11 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
     for (size_t wordIdx = 0; wordIdx < reorderedWidthsScratch.size(); ++wordIdx) {
       reorderedWordWidthSum += reorderedWidthsScratch[wordIdx];
       if (wordIdx > 0 && reorderedNoSpaceBeforeScratch[wordIdx]) {
-        if (!isClosingPunctuationForJustify(firstCodepoint(reorderedWordsScratch[wordIdx]))) {
+        if (isExpandableJustifyGap(reorderedWordsScratch[wordIdx - 1], reorderedWordsScratch[wordIdx])) {
           reorderedGapCount++;
         }
       } else if (wordIdx > 0 && !reorderedContinuesScratch[wordIdx]) {
-        if (!isClosingPunctuationForJustify(firstCodepoint(reorderedWordsScratch[wordIdx]))) {
+        if (isExpandableJustifyGap(reorderedWordsScratch[wordIdx - 1], reorderedWordsScratch[wordIdx])) {
           reorderedGapCount++;
         }
         reorderedNaturalGaps += renderer.getSpaceAdvance(fontId, lastCodepoint(reorderedWordsScratch[wordIdx - 1]),
@@ -1121,8 +1147,8 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
                               : renderer.getSpaceAdvance(fontId, lastCodepoint(reorderedWordsScratch[wordIdx]),
                                                          firstCodepoint(reorderedWordsScratch[wordIdx + 1]),
                                                          reorderedStylesScratch[wordIdx]);
-        const bool nextIsClosing = isClosingPunctuationForJustify(firstCodepoint(reorderedWordsScratch[wordIdx + 1]));
-        if (effectiveAlignment == CssTextAlign::Justify && !isLastLine && !nextIsClosing) {
+        if (effectiveAlignment == CssTextAlign::Justify && !isLastLine &&
+            isExpandableJustifyGap(reorderedWordsScratch[wordIdx], reorderedWordsScratch[wordIdx + 1])) {
           gap += reorderedJustifyExtra;
         }
         xpos += gap;
@@ -1171,10 +1197,8 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
                       : renderer.getSpaceAdvance(fontId, lastCodepoint(lineWords[wordIdx]),
                                                  firstCodepoint(lineWords[wordIdx + 1]), lineWordStyles[wordIdx]);
           }
-          const bool nextIsClosing =
-              wordIdx + 1 < lineWordCount && isClosingPunctuationForJustify(firstCodepoint(lineWords[wordIdx + 1]));
           if (wordIdx + 1 < lineWordCount && effectiveAlignment == CssTextAlign::Justify && !isLastLine &&
-              !nextIsClosing) {
+              isExpandableJustifyGap(lineWords[wordIdx], lineWords[wordIdx + 1])) {
             gap += justifyExtra;
           }
           xpos -= gap;
@@ -1212,10 +1236,8 @@ void ParsedText::extractLine(const size_t breakIndex, const int pageWidth, const
                       : renderer.getSpaceAdvance(fontId, lastCodepoint(lineWords[wordIdx]),
                                                  firstCodepoint(lineWords[wordIdx + 1]), lineWordStyles[wordIdx]);
           }
-          const bool nextIsClosing =
-              wordIdx + 1 < lineWordCount && isClosingPunctuationForJustify(firstCodepoint(lineWords[wordIdx + 1]));
           if (wordIdx + 1 < lineWordCount && effectiveAlignment == CssTextAlign::Justify && !isLastLine &&
-              !nextIsClosing) {
+              isExpandableJustifyGap(lineWords[wordIdx], lineWords[wordIdx + 1])) {
             gap += justifyExtra;
           }
           xpos += lineWordWidths[wordIdx] + gap;
